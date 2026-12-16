@@ -42,7 +42,7 @@
 // Once these are right, the bar graph grows upward from the bottom.
 #define MATRIX_ZIGZAG  1   // 1 = serpentine wiring (rows alternate direction); 0 = all rows run the same way
 #define FLIP_X         1   // mirror left <-> right
-#define FLIP_Y         1   // mirror top <-> bottom
+#define FLIP_Y         0   // mirror top <-> bottom
 #define SWAP_XY        1   // matrix is mounted rotated 90 degrees
 
 // ---------- Hardware ----------
@@ -112,7 +112,7 @@ const uint8_t BMP_CAL[8]     PROGMEM = { 0x3C, 0x66, 0xC0, 0xC0, 0xC0, 0xC0, 0x6
 const uint8_t BMP_CHECK[8]   PROGMEM = { 0x00, 0x01, 0x03, 0x86, 0xCC, 0x78, 0x30, 0x00 };
 
 // Shapes. A bar of n rows (1..8) is SH_BAR_BASE + n.
-enum { SH_BLANK = 0, SH_OCTAGON, SH_CROSS, SH_CAL, SH_CHECK, SH_BAR_BASE = 16 };
+enum { SH_BLANK = 0, SH_OCTAGON, SH_CROSS, SH_CAL, SH_CHECK, SH_BAR_BASE = 16, SH_SPLIT_BASE = 32 };
 
 // Zones, ordered by increasing distance remaining
 enum { Z_TOO_CLOSE, Z_STOP, Z_VERY_SLOW, Z_SLOW, Z_GO, Z_STANDBY };
@@ -189,7 +189,14 @@ void drawBitmap(const uint8_t* bmp, uint32_t color) {
     }
   }
 }
-
+void drawSplitBar(byte redRows) {
+  for (byte y = 0; y < 8; y++) {
+    byte rowFromBottom = 7 - y;
+    uint32_t color = (rowFromBottom < redRows) ? RED : YELLOW;
+    for (byte x = 0; x < 8; x++)
+      matrix.setPixelColor(pixelIndex(x, y), color);
+  }
+}
 // Bar fills from the bottom row upward
 void drawBar(byte rows, uint32_t color) {
   for (byte y = 0; y < 8; y++) {
@@ -212,7 +219,12 @@ void showShape(byte shape, uint32_t color) {
       case SH_CROSS:   drawBitmap(BMP_CROSS, color); break;
       case SH_CAL:     drawBitmap(BMP_CAL, color); break;
       case SH_CHECK:   drawBitmap(BMP_CHECK, color); break;
-      default:         drawBar(shape - SH_BAR_BASE, color); break;
+      //default:         drawBar(shape - SH_BAR_BASE, color); break;
+      default:
+         if (shape >= SH_SPLIT_BASE) 
+            drawSplitBar(shape - SH_SPLIT_BASE);
+         else drawBar(shape - SH_BAR_BASE, color);
+         break;
     }
     matrix.show();
     previousKey = key;
@@ -469,6 +481,7 @@ void updateDisplay(unsigned long now) {
   byte previousZone = zone;
   zone = classify(remaining, previousZone);
   byte rows = barRows(remaining);
+  byte redRows = 8 - rows;
 
   switch (zone) {
     case Z_TOO_CLOSE: {   // rapidly flashing red X
@@ -493,12 +506,14 @@ void updateDisplay(unsigned long now) {
         lastFlash = now;
         yellowOn = !yellowOn;
       }
-      showShape(yellowOn ? SH_BAR_BASE + rows : SH_BLANK, yellowOn ? YELLOW : 0);
+      //showShape(yellowOn ? SH_BAR_BASE + rows : SH_BLANK, yellowOn ? YELLOW : 0);
+      showShape(yellowOn ? SH_SPLIT_BASE + redRows : SH_BLANK, 0);
       break;
     }
 
     case Z_SLOW:          // solid amber bar
-      showShape(SH_BAR_BASE + rows, YELLOW);
+      //showShape(SH_BAR_BASE + rows, YELLOW);
+      showShape(SH_SPLIT_BASE + redRows, 0);
       break;
 
     default:              // Z_GO: full green
